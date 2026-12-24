@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+html{height:100%}
+body{background:#f4f6f9;min-height:100vh;display:flex;flex-direction:column}
+.main{padding:20px;padding-bottom:90px;flex:1 0 auto}
+.card{background:#fff;padding:20px;border-radius:8px;box-shadow:0 2px 4px rgba(0,0,0,.05);margin-bottom:20px}
+.card h2{color:#1155cc;font-size:16px;margin-bottom:15px;padding-bottom:10px;border-bottom:2px solid #1155cc}
+.status{padding:10px 14px;border-radius:6px;margin:10px 0;font-size:13px;font-weight:bold}
+.status.ok{background:#e8f5e9;color:#1b7e43;border:1px solid #1b7e43}
+.status.err{background:#fdecea;color:#b00020;border:1px solid #b00020}
+.empty-state{text-align:center;padding:40px;color:#888}
+.footer{text-align:center;padding:20px;color:#666;font-size:12px;font-weight:bold;letter-spacing:1px;margin-top:auto;position:static}
+.sub-lbl{color:#1155cc;font-size:13px;font-weight:bold;letter-spacing:.5px;margin:14px 0 8px}
+.sub-lbl:first-child{margin-top:0}
+/* ===== CARD JAM / TANGGAL (STICKY, tidak ikut scroll) ===== */
+.clock-sticky{position:sticky;top:0;z-index:50;background:#f4f6f9}
+.dash-hd{border-left:4px solid #1155cc;padding-left:10px;color:#1155cc;font-weight:bold;font-size:15px;letter-spacing:.5px;margin-bottom:12px}
+.clock-card{background:#fff;border:1px solid #e3e7ee;border-radius:8px;padding:16px 20px;margin-bottom:18px;box-shadow:0 2px 4px rgba(0,0,0,.05)}
+.clock-date{font-size:18px;font-weight:bold;color:#112233}
+.clock-time{font-size:18px;font-weight:bold;color:#1155cc;margin-top:2px}
+/* ===== TABEL (ukuran awal, tidak diubah) ===== */
+.table-wrap{overflow-x:auto;border:1px solid #e3e7ee;border-radius:6px;margin-bottom:18px}
+.table-wrap table{border-collapse:collapse;white-space:nowrap;width:100%}
+.table-wrap th{background:#1155cc;color:#fff;padding:9px 12px;border:1px solid #0d3f92;text-align:center;font-size:13px;font-weight:bold}
+.table-wrap td{padding:9px 12px;border:1px solid #e3e7ee;text-align:center;font-size:13px;font-weight:bold;color:#112233}
+/* ===== ISI SEL RATA KIRI (khusus 5 kolom: INPUTAN, PRIME, RIJEK COIL, RIJEK MESIN, SCRAP) ===== */
+.table-wrap td.ta-l{text-align:left}
+.table-wrap tr:nth-child(even) td{background:#f7f9fc}
+</style>
+</head>
+<body>
+<main class="main">
+  <!-- CARD JAM / TANGGAL (STICKY di atas) -->
+  <div class="clock-sticky">
+    <div class="dash-hd">DASHBOARD</div>
+    <div class="clock-card">
+      <div class="clock-date" id="clock-date">-</div>
+      <div class="clock-time" id="clock-time">--:--:--</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="data-header">
+      <h2 id="today-title">📋 DATA HARI INI</h2>
+    </div>
+    <div id="produksi-table"></div>
+    <div id="today-table"></div>
+  </div>
+</main>
+<footer class="footer">EUP GUDANG TAIPA</footer>
+
+<script>
+const SUPABASE_URL='https://ijefhnwfpkzmqskkqjhr.supabase.co';
+const SUPABASE_KEY='sb_publishable_cmk5cFjdhUZiBaE8kZFvxg_aFRGCr2s';
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const MESIN_LIST=['RENGG 031-F','RENGG 033-F','TRUSS-038-F','TRUSS-039-F','TRUSS-043-F'];
+const DB_PREFIX=['dim_32_','dim_24_','dim_10a_','dim_10b_','dim_3a_','dim_3b_'];
+const HARI_ID=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+const BULAN_ID=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+let currentToday=todayISO();
+
+function isRengg(m){return String(m||'').toUpperCase().indexOf('RENGG')===0;}
+function dimBases(m){return isRengg(m)?[32,24,10,10,3,3]:[74,35,32,8,8];}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function fmt2(v){if(v===null||v===undefined||v==='')return '0.00';const n=Number(v);return isNaN(n)?'0.00':n.toFixed(2);}
+function fmt0(v){if(v===null||v===undefined||v==='')return '0';const n=Number(v);if(isNaN(n))return '0';return n===0?'0':n.toFixed(2);}
+function todayISO(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function fmtTgl(s){if(!s)return '-';const m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[3]+'/'+m[2]+'/'+m[1];return s;}
+function pad2(n){return String(n).padStart(2,'0');}
+function toast(m,t){
+  const el=document.createElement('div');
+  el.className='status '+(t||'ok');el.textContent=m;
+  el.style.cssText='position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:2000;box-shadow:0 4px 12px rgba(0,0,0,.2)';
+  document.body.appendChild(el);setTimeout(()=>el.remove(),2500);
+}
+function fpFmt(n){return Number(n||0).toLocaleString('id-ID');}
+function joinRincian(arr){return (arr&&arr.length)?arr.map(fpFmt).join(' + '):'-';}
+function tsOf(id){const m=String(id||'').match(/(\d{10,})/);return m?Number(m[1]):0;}
+
+/* ===== JAM LIVE (tanggal panjang + HH:MM:SS) ===== */
+function tickClock(){
+  const d=new Date();
+  const de=document.getElementById('clock-date');
+  const ti=document.getElementById('clock-time');
+  if(de)de.textContent=HARI_ID[d.getDay()]+', '+d.getDate()+' '+BULAN_ID[d.getMonth()]+' '+d.getFullYear();
+  if(ti)ti.textContent=pad2(d.getHours())+':'+pad2(d.getMinutes())+':'+pad2(d.getSeconds());
+}
+tickClock();
+setInterval(tickClock,1000);
+
+/* ===== AGGREGATE buku_produksi per paket + tsMin ===== */
+function aggregateProduksi(rows){
+  const groups={};
+  rows.forEach(r=>{
+    const key=(r.mesin||'')+'|'+(r.tanggal||'')+'|'+(r.nor||'')+'|'+(r.produk||'')+'|'+(r.kpc||'')+'|'+(r.panjang_coil||'');
+    const ts=tsOf(r.id);
+    if(!groups[key]){
+      groups[key]={
+        mesin:r.mesin,tanggal:r.tanggal,nor:r.nor,produk:r.produk,kpc:r.kpc,panjang_coil:r.panjang_coil,operator:r.operator,
+        tsMin:ts,
+        inputanList:[],primeList:[],rijekMesinList:[],rijekCoilList:[],scrapList:[],
+        totalInputan:0,totalPotongan:0
+      };
+    }
+    const g=groups[key];
+    if(ts<g.tsMin)g.tsMin=ts;
+    const inp=Number(r.inputan)||0, pr=Number(r.prime)||0, rm=Number(r.rijek_mesin)||0, rc=Number(r.rijek_coil)||0, sc=Number(r.scrap)||0;
+    if(inp)g.inputanList.push(inp);
+    if(pr)g.primeList.push(pr);
+    if(rm)g.rijekMesinList.push(rm);
+    if(rc)g.rijekCoilList.push(rc);
+    if(sc)g.scrapList.push(sc);
+    g.totalInputan+=inp;
+    g.totalPotongan+=pr+rm+rc+sc;
+  });
+  return Object.values(groups).sort((a,b)=>a.tsMin-b.tsMin);
+}
+
+/* ===== SECTION PRODUKSI : 1 tabel, urut waktu global, NO 1..N ===== */
+function renderProduksi(rows){
+  const box=document.getElementById('produksi-table');
+  if(!rows.length){box.innerHTML='<div class="sub-lbl">▸ DATA PRODUKSI</div><div class="empty-state">BELUM ADA DATA</div>';return;}
+  const showRm=rows.some(r=>r.rijekMesinList.length);
+  const showRc=rows.some(r=>r.rijekCoilList.length);
+  const showSc=rows.some(r=>r.scrapList.length);
+  let html='<div class="sub-lbl">▸ DATA PRODUKSI</div>';
+  html+='<div class="table-wrap"><table>'+
+    '<tr><th>NO</th><th>TANGGAL</th><th>OPERATOR</th><th>MESIN</th><th>NAMA PRODUK</th><th>KPC</th><th>PANJANG COIL</th>'+
+    '<th>INPUTAN</th><th>PRIME</th>';
+  if(showRm)html+='<th>RIJEK MESIN</th>';
+  if(showRc)html+='<th>RIJEK COIL</th>';
+  if(showSc)html+='<th>SCRAP</th>';
+  html+='<th>TOTAL</th><th>TOTAL POTONGAN</th></tr>';
+  rows.forEach((r,i)=>{
+    html+='<tr>'+
+      '<td>'+(i+1)+'</td>'+
+      '<td>'+fmtTgl(r.tanggal)+'</td>'+
+      '<td>'+esc(r.operator||'-')+'</td>'+
+      '<td>'+esc(r.mesin)+'</td>'+
+      '<td>'+esc(r.produk||'-')+'</td>'+
+      '<td>'+esc(r.kpc||'-')+'</td>'+
+      '<td>'+esc(r.panjang_coil||'-')+'</td>'+
+      '<td class="ta-l">'+joinRincian(r.inputanList)+'</td>'+
+      '<td class="ta-l">'+joinRincian(r.primeList)+'</td>';
+    if(showRm)html+='<td class="ta-l">'+joinRincian(r.rijekMesinList)+'</td>';
+    if(showRc)html+='<td class="ta-l">'+joinRincian(r.rijekCoilList)+'</td>';
+    if(showSc)html+='<td class="ta-l">'+joinRincian(r.scrapList)+'</td>';
+    html+='<td style="color:#1155cc;font-weight:bold">'+fpFmt(r.totalInputan)+'</td>'+
+          '<td>'+fpFmt(r.totalPotongan)+'</td>'+
+          '</tr>';
+  });
+  html+='</table></div>';
+  box.innerHTML=html;
+}
+
+/* ===== 1 tabel dimensi (header bases tertentu), NO mulai startNo ===== */
+function dimTable(rows,bases,startNo){
+  let h='<div class="table-wrap"><table><tr><th>NO</th><th>TANGGAL</th><th>OPERATOR</th><th>MESIN</th><th>NAMA PRODUK</th><th>KPC</th><th>PANJANG</th>';
+  for(let row=1;row<=3;row++){bases.forEach(b=>h+='<th>'+b+' ± 1</th>');}
+  h+='<th>LEBAR BAWAH</th><th>BOW</th><th>CEMBER</th><th>TWIST</th><th>BERAT</th></tr>';
+  rows.forEach((r,i)=>{
+    h+='<tr><td>'+(startNo+i)+'</td><td>'+fmtTgl(r.tanggal)+'</td><td class="ta-l">'+esc(r.operator)+'</td><td class="ta-l">'+esc(r.mesin)+'</td><td class="ta-l">'+esc(r.nama_produk)+'</td><td class="ta-l">'+esc(r.kpc_produk)+'</td><td>'+esc(r.panjang_produk||'-')+'</td>';
+    for(let row=1;row<=3;row++){bases.forEach((b,c)=>{h+='<td>'+fmt2(r[DB_PREFIX[c]+row])+'</td>';});}
+    h+='<td>'+fmt2(r.lb)+'</td><td>'+fmt0(r.bow)+'</td><td>'+fmt0(r.cember)+'</td><td>'+fmt0(r.twist)+'</td><td>'+fmt0(r.berat)+'</td></tr>';
+  });
+  h+='</table></div>';
+  return h;
+}
+
+/* ===== SECTION DIMENSI : RENG dulu lalu TRUSS, tanpa judul mesin, NO melanjutkan ===== */
+function renderTodayTable(rows){
+  const box=document.getElementById('today-table');
+  if(!rows.length){box.innerHTML='<div class="sub-lbl">▸ DATA DIMENSI</div><div class="empty-state">BELUM ADA DATA</div>';return;}
+  const sorted=rows.slice().sort((a,b)=>tsOf(a.id)-tsOf(b.id));
+  const reng=sorted.filter(r=>isRengg(r.mesin));
+  const truss=sorted.filter(r=>!isRengg(r.mesin));
+  let html='<div class="sub-lbl">▸ DATA DIMENSI</div>';
+  let no=1;
+  if(reng.length){html+=dimTable(reng,[32,24,10,10,3,3],no);no+=reng.length;}
+  if(truss.length){html+=dimTable(truss,[74,35,32,8,8],no);no+=truss.length;}
+  box.innerHTML=html;
+}
+
+async function loadAll(){
+  currentToday=todayISO();
+  const tod=await sb.from('dimensi').select('*').eq('tanggal',currentToday);
+  if(tod.error){toast('❌ '+tod.error.message,'err');return;}
+  const dimRows=tod.data||[];
+  const pres=await sb.from('buku_produksi').select('*').eq('tanggal',currentToday);
+  let prodRows=[];
+  if(pres.error){
+    document.getElementById('produksi-table').innerHTML='<div class="sub-lbl">▸ DATA PRODUKSI</div><div class="status err">❌ '+pres.error.message+'</div>';
+  }else{
+    prodRows=aggregateProduksi(pres.data||[]);
+    renderProduksi(prodRows);
+  }
+  renderTodayTable(dimRows);
+  document.getElementById('today-title').textContent='📋 DATA HARI INI · '+fmtTgl(currentToday);
+  toast('✅ Dashboard dimuat','ok');
+}
+
+/* lewat jam 12 malam -> reload otomatis (produksi & dimensi) */
+setInterval(function(){
+  const t=todayISO();
+  if(t!==currentToday){ loadAll(); }
+},60000);
+
+loadAll();
+</script>
+</body>
+</html>
