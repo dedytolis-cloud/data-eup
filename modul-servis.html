@@ -18,14 +18,21 @@ body{background:#f4f6f9;min-height:100vh}
 .sv-card h3{color:#1155cc;border-bottom:2px solid #1155cc;padding-bottom:10px;margin-bottom:16px}
 .sv-top-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:12px}
 .sv-top-left{display:flex;flex-direction:column;gap:12px}
-.sv-top-right{display:flex;flex-direction:column}
+.sv-top-right{display:flex;flex-direction:column;min-height:0}
 .sv-top-right label{display:block;font-size:12px;color:#666;letter-spacing:.5px;text-transform:uppercase;margin-bottom:6px}
-.sv-top-right textarea{flex:1;min-height:100%;border:1px solid #cfd6e0;border-radius:6px;padding:12px;font-size:14px!important;font-weight:bold!important;color:#112233;resize:none;background:#fff}
+.sv-top-right textarea{flex:1 1 0;min-height:0;border:1px solid #cfd6e0;border-radius:6px;padding:12px;font-size:14px!important;font-weight:bold!important;color:#112233;resize:none;background:#fff}
 .sv-frow{display:flex;align-items:flex-start;gap:14px;margin-bottom:12px}
 .sv-frow label{width:150px;min-width:150px;font-size:13px;padding-top:10px;color:#222}
 .sv-frow input,.sv-frow select,.sv-frow textarea{flex:1;padding:12px;border:1px solid #cfd6e0;border-radius:6px;background:#fff;color:#112233;font-weight:bold}
 .sv-frow input[readonly]{background:#eceff3;color:#555}
 .sv-frow textarea{min-height:60px;resize:vertical;line-height:1.4}
+/* ===== HASIL & sel textarea dalam tabel (sejajar kiri tabel lain) ===== */
+.sv-hasil-ta{width:100%;border:none;outline:none;background:transparent;font-size:13px!important;font-weight:bold!important;color:#112233;padding:7px 3px;min-height:40px;resize:vertical;line-height:1.4;display:block}
+.sv-cell-ta{width:100%;border:none;outline:none;background:transparent;font-size:13px!important;font-weight:bold!important;color:#112233;padding:7px 3px;min-height:60px;resize:vertical;line-height:1.4;display:block}
+/* ===== blok atas (NO..servis) jadi tabel seragam ===== */
+.sv-tbl td select{width:100%;border:none;outline:none;background:transparent;font-size:13px!important;font-weight:bold!important;color:#112233;text-align:center;padding:7px 3px}
+.sv-tbl td.sv-servis-cell{padding:0;vertical-align:top;position:relative}
+.sv-tbl td.sv-servis-cell textarea{position:absolute;left:0;top:0;width:100%;height:100%;border:none;border-radius:0;padding:12px;resize:none;background:#fff;font-size:14px!important;font-weight:bold!important;color:#112233;box-sizing:border-box}
 .sv-primary{background:#1155cc;color:#fff;border:none;border-radius:6px;padding:12px 22px;font-weight:bold;letter-spacing:1px;cursor:pointer}
 .sv-outline{background:#fff;color:#1155cc;border:1px solid #1155cc;border-radius:6px;padding:12px 20px;font-weight:bold;cursor:pointer}
 .sv-form-foot{display:flex;justify-content:space-between;align-items:center;background:#e5e9f0;padding:12px;border-radius:8px;margin-top:10px;gap:10px}
@@ -34,6 +41,8 @@ body{background:#f4f6f9;min-height:100vh}
 .sv-fab.is-hidden{display:none!important}
 .sv-tblwrap{overflow-x:auto;margin:6px 0 14px;border:1px solid #9aa6b8;border-radius:6px}
 table.sv-tbl{width:100%;border-collapse:collapse;min-width:620px;background:#fff}
+/* ===== fixed layout utk tabel yg pakai colgroup (sejajar garis antar-tabel) ===== */
+table.sv-tbl.sv-fix{table-layout:fixed}
 .sv-tbl th{background:#eef2f8;color:#112233;padding:8px 6px;border:1px solid #9aa6b8;font-size:12px!important;text-align:center;white-space:nowrap}
 .sv-tbl td{padding:5px 6px;border:1px solid #9aa6b8;text-align:center;vertical-align:middle;background:#fff}
 .sv-tbl td input{width:100%;border:none;outline:none;background:transparent;font-size:13px!important;font-weight:bold!important;color:#112233;text-align:center;padding:7px 3px}
@@ -134,23 +143,48 @@ table.sv-tbl{min-width:520px}
   <div class="sv-card">
     <h3 id="sv-h3">INPUT DATA SERVIS BERKALA</h3>
     <form onsubmit="event.preventDefault();">
-      <div class="sv-frow"><label>NO</label><input name="no" readonly value=""></div>
-      <div class="sv-top-grid">
-        <div class="sv-top-left">
-          <div class="sv-frow"><label>TANGGAL</label><input name="tanggal" type="date" required onchange="refreshNo();svSyncTanggal()"></div>
-          <div class="sv-frow"><label>OPERATOR</label><input readonly id="opfld"></div>
-          <div class="sv-frow"><label>MESIN</label><select name="mesin" id="msfld" required onchange="refreshNo()"><option value="">-- Pilih --</option></select></div>
-          <div class="sv-frow"><label>JAM BERHENTI</label><input name="jamBerhenti" type="time" required></div>
-        </div>
-        <div class="sv-top-right">
-          <label>Servis Berkala</label>
-          <textarea name="servisBerkala" required placeholder="Input Servis Berkala di sini..."></textarea>
-        </div>
+      <!-- ===== NO..JAM BERHENTI + SERVIS: 5 kolom fixed, garis kiri servis sejajar Jenis Spare Part & Jumlah ===== -->
+      <div class="sv-tblwrap">
+        <table class="sv-tbl sv-fix">
+          <colgroup><col style="width:120px"><col><col><col><col></colgroup>
+          <tr>
+            <th class="sv-lblcell">NO</th>
+            <td><input name="no" readonly value=""></td>
+            <th colspan="3">SERVIS BERKALA</th>
+          </tr>
+          <tr>
+            <th class="sv-lblcell">TANGGAL</th>
+            <td><input name="tanggal" type="date" required onchange="refreshNo();svSyncTanggal()"></td>
+            <td class="sv-servis-cell" rowspan="4" colspan="3"><textarea name="servisBerkala" required placeholder="Input Servis Berkala di sini..."></textarea></td>
+          </tr>
+          <tr>
+            <th class="sv-lblcell">OPERATOR</th>
+            <td><input readonly id="opfld"></td>
+          </tr>
+          <tr>
+            <th class="sv-lblcell">MESIN</th>
+            <td><select name="mesin" id="msfld" required onchange="refreshNo()"><option value="">-- Pilih --</option></select></td>
+          </tr>
+          <tr>
+            <th class="sv-lblcell">JAM BERHENTI</th>
+            <td><input name="jamBerhenti" type="time" required></td>
+          </tr>
+        </table>
       </div>
-      <div class="sv-frow"><label>PENGECEKAN</label><textarea name="pengecekan" required></textarea></div>
-      <div class="sv-frow"><label>TINDAKAN</label><textarea name="tindakan" required></textarea></div>
+      <!-- ===== PENGECEKAN & TINDAKAN: tabel full-width sejajar kiri ===== -->
       <div class="sv-tblwrap">
         <table class="sv-tbl">
+          <tr><th class="sv-lblcell">PENGECEKAN</th><td colspan="2"><textarea name="pengecekan" class="sv-cell-ta" required></textarea></td></tr>
+        </table>
+      </div>
+      <div class="sv-tblwrap">
+        <table class="sv-tbl">
+          <tr><th class="sv-lblcell">TINDAKAN</th><td colspan="2"><textarea name="tindakan" class="sv-cell-ta" required></textarea></td></tr>
+        </table>
+      </div>
+      <div class="sv-tblwrap">
+        <table class="sv-tbl sv-fix">
+          <colgroup><col style="width:120px"><col><col><col><col></colgroup>
           <tr><th rowspan="5" class="sv-lblcell">Pemakaian<br>Spare Part</th><th>Jenis Spare Part</th><th>Jumlah</th><th>Jenis Spare Part</th><th>Jumlah</th></tr>
           <tr><td><input id="sp0j1"></td><td><input id="sp0q1" placeholder="0"></td><td><input id="sp0j2"></td><td><input id="sp0q2" placeholder="0"></td></tr>
           <tr><td><input id="sp1j1"></td><td><input id="sp1q1" placeholder="0"></td><td><input id="sp1j2"></td><td><input id="sp1q2" placeholder="0"></td></tr>
@@ -171,7 +205,11 @@ table.sv-tbl{min-width:520px}
           </tr>
         </table>
       </div>
-      <div class="sv-frow"><label>HASIL</label><textarea name="hasil" required></textarea></div>
+      <div class="sv-tblwrap">
+        <table class="sv-tbl">
+          <tr><th class="sv-lblcell">HASIL</th><td colspan="2"><textarea name="hasil" required class="sv-hasil-ta"></textarea></td></tr>
+        </table>
+      </div>
       <div class="sv-tblwrap">
         <table class="sv-sign-tbl">
           <tr><th>Pelapor</th><th>Verivikasi</th><th>Pelaksana</th><th>Mengetahui</th></tr>
